@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from .clustering import group_members, mismatches, numeric_cost
+from .clustering import group_members, mismatch_pair, numeric_cost
 from .schema import CATEGORIES, DIMENSIONS
 
 
@@ -11,6 +11,7 @@ class Member:
     alternative: int
     numeric_cost: float
     mismatch_fields: tuple[str, ...]
+    categorical_cost: float
     distance: float
     alternative_distance: float
     margin: float
@@ -21,22 +22,25 @@ class Member:
         return self.boundary or bool(self.mismatch_fields)
 
 
-def assess_members(data, trial, weight, margin_threshold):
+def assess_members(data, trial, weights, margin_threshold):
     members = []
     for index, (point, group) in enumerate(zip(data.points, trial.labels)):
         numeric = [numeric_cost(point, center) for center in trial.centers]
-        distances = [cost + weight * mismatches(point, center)
-                     for cost, center in zip(numeric, trial.centers)]
+        distances = []
+        for cost, center in zip(numeric, trial.centers):
+            material, use = mismatch_pair(point, center)
+            distances.append(cost + weights[0] * material + weights[1] * use)
         alternative = min((candidate for candidate in range(len(distances)) if candidate != group),
                           key=distances.__getitem__)
         assigned_dist, alternate_dist = distances[group], distances[alternative]
         denominator = max(assigned_dist, alternate_dist)
         margin = (alternate_dist - assigned_dist) / denominator if denominator else 0.0
-        mismatch_fields = tuple(key for key, actual, expected in
-                                zip(CATEGORIES, point.categorical, trial.centers[group].categorical)
-                                if actual != expected)
+        flags = mismatch_pair(point, trial.centers[group])
+        mismatch_fields = tuple(key for key, flag in zip(CATEGORIES, flags) if flag)
+        categorical = weights[0] * flags[0] + weights[1] * flags[1]
         members.append(Member(index, group, alternative, numeric[group], mismatch_fields,
-                              assigned_dist, alternate_dist, margin, margin <= margin_threshold))
+                              categorical, assigned_dist, alternate_dist, margin,
+                              margin <= margin_threshold))
     return members
 
 

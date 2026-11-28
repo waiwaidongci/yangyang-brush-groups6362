@@ -7,6 +7,7 @@ from src.constants.workflow import Decision, Role, RunStatus
 from src.domain.project import SPEC
 from src.models.review import Review
 from src.models.run import Run
+from src.services.calibration import latest_issuance
 from src.services.catalog import get_dataset
 from src.services.execution import calculate
 from src.utils.time import utc_stamp
@@ -51,9 +52,15 @@ def create_run(session, payload, actor):
     rows = get_dataset(session, payload.dataset_id).rows
     actor_id = actor.id
     settings = validate_settings(payload.settings)
+    # 分组沿用开算时已签发的权重；未签发时回退到类别失配权重参数。
+    issuance = latest_issuance(session, payload.dataset_id)
+    weights = None
+    if issuance is not None:
+        weights = {'material_weight': issuance.material_weight, 'use_weight': issuance.use_weight,
+                   'source': 'issued', 'issuance_id': issuance.id}
     created_at = utc_stamp()
     session.rollback()
-    result, error = calculate(rows, settings)
+    result, error = calculate(rows, settings, weights)
     run = Run(label=payload.label, dataset_id=payload.dataset_id, created_by=actor_id,
               created_at=created_at, settings=settings, result=result, error=error,
               status=RunStatus.FAILED if error is not None else RunStatus.COMPLETED)

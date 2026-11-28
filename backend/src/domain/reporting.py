@@ -38,7 +38,7 @@ def profile(rows, key):
     return f'{fmean(values):.3f}［{min(values):g}–{max(values):g}］'
 
 
-def member_export(row, member, codes, weight):
+def member_export(row, member, codes):
     if member.boundary and member.mismatch_fields:
         status = '边界且类别不同'
         action = '核实毛料与用途，复测露毛长度和束径，再对照备选组试装。'
@@ -57,13 +57,13 @@ def member_export(row, member, codes, weight):
         'alternative_distance': round(member.alternative_distance, 8),
         'margin_percent': round(member.margin * 100, 6),
         'numeric_cost': round(member.numeric_cost, 8),
-        'categorical_cost': round(weight * len(member.mismatch_fields), 8),
+        'categorical_cost': round(member.categorical_cost, 8),
         'mismatch_fields': '、'.join(CATEGORIES[key] for key in member.mismatch_fields) or '无',
         'status': status, 'action': action,
     }
 
 
-def group_export(rows, members, trial, codes, weight):
+def group_export(rows, members, trial, codes):
     indices_by_group = group_members(trial.labels, len(trial.centers))
     records = []
     for group, code in codes.items():
@@ -73,7 +73,7 @@ def group_export(rows, members, trial, codes, weight):
         representative = min(details, key=lambda item: (item.distance, rows[item.index]['id']))
         representative_id = rows[representative.index]['id']
         numeric = fsum(item.numeric_cost for item in details)
-        categorical = weight * sum(len(item.mismatch_fields) for item in details)
+        categorical = fsum(item.categorical_cost for item in details)
         review_count = sum(item.needs_review for item in details)
         material, use = trial.centers[group].categorical
         material_share = sum(row['material'] == material for row in originals) / len(originals)
@@ -100,13 +100,13 @@ def group_export(rows, members, trial, codes, weight):
     return records
 
 
-def report_tables(rows, members, trial, trials, weight):
+def report_tables(rows, members, trial, trials):
     codes = display_group_codes(rows, trial)
     review_order = sorted(members, key=lambda item: (not item.boundary, not item.needs_review,
                                                      item.margin, rows[item.index]['id']))
-    review_rows = [member_export(rows[item.index], item, codes, weight)
+    review_rows = [member_export(rows[item.index], item, codes)
                    for item in review_order if item.needs_review]
-    all_rows = [member_export(rows[item.index], item, codes, weight)
+    all_rows = [member_export(rows[item.index], item, codes)
                 for item in sorted(members, key=lambda item: (codes[item.group], rows[item.index]['id']))]
     trial_rows = [{
         'start': item.number, 'seed': item.seed, 'iterations': item.iterations,
@@ -115,7 +115,7 @@ def report_tables(rows, members, trial, trials, weight):
         'objective': round(item.objective, 8), 'selected': '是' if item.number == trial.number else '否',
     } for item in trials]
     return [
-        table('groups', '换模候选与首件试装', GROUP_FIELDS, group_export(rows, members, trial, codes, weight)),
+        table('groups', '换模候选与首件试装', GROUP_FIELDS, group_export(rows, members, trial, codes)),
         table('boundary_review', '边界与类别核对清单', MEMBER_FIELDS, review_rows),
         table('members', '全量刷束分组', MEMBER_FIELDS, all_rows),
         table('starts', '多起点目标值核对', START_FIELDS, trial_rows),

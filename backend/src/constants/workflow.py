@@ -15,3 +15,8 @@ class RunStatus(StrEnum):
 class Decision(StrEnum):
     APPROVED = 'approved'
     REJECTED = 'rejected'
+
+
+class AssessmentStatus(StrEnum):
+    CURRENT = 'current'
+    STALE = 'stale'

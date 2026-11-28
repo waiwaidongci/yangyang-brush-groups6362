@@ -43,34 +43,35 @@ def numeric_cost(point, prototype):
     return (length - other_length) ** 2 + (diameter - other_diameter) ** 2 + (count - other_count) ** 2
 
 
-def mismatches(point, prototype):
+def mismatch_pair(point, prototype):
     material, use = point.categorical
     other_material, other_use = prototype.categorical
-    return int(material != other_material) + int(use != other_use)
+    return int(material != other_material), int(use != other_use)
 
 
-def distance(point, prototype, weight):
-    return numeric_cost(point, prototype) + weight * mismatches(point, prototype)
+def distance(point, prototype, weights):
+    material, use = mismatch_pair(point, prototype)
+    return numeric_cost(point, prototype) + weights[0] * material + weights[1] * use
 
 
-def starting_centers(points, k, weight, seed):
+def starting_centers(points, k, weights, seed):
     rng = Random(seed)
     centers = [points[rng.randrange(len(points))]]
-    candidates = [distance(point, centers[0], weight) for point in points]
+    candidates = [distance(point, centers[0], weights) for point in points]
     while len(centers) < k:
         picked = points[rng.choices(range(len(points)), weights=candidates)[0]]
         centers.append(picked)
         if len(centers) < k:
-            candidates = [min(best, distance(point, picked, weight))
+            candidates = [min(best, distance(point, picked, weights))
                           for best, point in zip(candidates, points)]
     return centers
 
 
-def assign(points, centers, weight, previous):
+def assign(points, centers, weights, previous):
     labels, costs = [], []
     groups = range(len(centers))
     for point, prior in zip(points, previous):
-        distances = [distance(point, center, weight) for center in centers]
+        distances = [distance(point, center, weights) for center in centers]
         label = min(groups, key=distances.__getitem__)
         if prior >= 0 and distances[prior] == distances[label]:
             label = prior
@@ -133,13 +134,13 @@ class Trial:
         return self.numeric + self.categorical
 
 
-def fit_start(points, k, weight, number):
+def fit_start(points, k, weights, number):
     seed = START_SEED + number - 1
-    centers = starting_centers(points, k, weight, seed)
+    centers = starting_centers(points, k, weights, seed)
     previous = [-1] * len(points)
     converged = False
     for iteration in range(1, MAX_ITERATIONS + 1):
-        labels, costs = assign(points, centers, weight, previous)
+        labels, costs = assign(points, centers, weights, previous)
         if labels == previous:
             converged = True
             break
@@ -150,13 +151,15 @@ def fit_start(points, k, weight, number):
         centers = update_centers(points, labels, k)
         previous = labels
     numeric = fsum(numeric_cost(point, centers[label]) for point, label in zip(points, labels))
-    categorical = weight * sum(mismatches(point, centers[label]) for point, label in zip(points, labels))
+    pairs = [mismatch_pair(point, centers[label]) for point, label in zip(points, labels)]
+    categorical = (weights[0] * sum(pair[0] for pair in pairs)
+                   + weights[1] * sum(pair[1] for pair in pairs))
     return Trial(number, seed, centers, labels, iteration, converged, numeric, categorical)
 
 
-def fit(data, k, weight, n_starts):
+def fit(data, k, weights, n_starts):
     if k > len(set(data.points)):
         raise ValueError('候选组数超过不同刷束规格组合数，请调低组数或补充台账')
-    trials = [fit_start(data.points, k, weight, number) for number in range(1, n_starts + 1)]
+    trials = [fit_start(data.points, k, weights, number) for number in range(1, n_starts + 1)]
     best = min(trials, key=lambda trial: (trial.objective, not trial.converged, trial.number))
     return best, trials

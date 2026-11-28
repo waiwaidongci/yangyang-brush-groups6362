@@ -3,6 +3,18 @@ from random import Random
 
 DATASET_NAME = '2026-11-25_LS植毛刷束实测.csv'
 
+# 演示首件试装记录：两条植毛线各两条，合算可行且把签发权重推离原权重 1.5。
+DEMO_TRIALS = (
+    {'line': 1, 'baseline_id': 'LS-1125-025', 'co_mod_ids': ['LS-1125-026'],
+     'banned_ids': ['LS-1125-001'], 'min_gap': 0.5},
+    {'line': 1, 'baseline_id': 'LS-1125-025', 'co_mod_ids': ['LS-1125-098'],
+     'banned_ids': ['LS-1125-099'], 'min_gap': 0.05},
+    {'line': 2, 'baseline_id': 'LS-1125-050', 'co_mod_ids': ['LS-1125-049', 'LS-1125-051'],
+     'banned_ids': ['LS-1125-073'], 'min_gap': 1.0},
+    {'line': 2, 'baseline_id': 'LS-1125-001', 'co_mod_ids': ['LS-1125-097'],
+     'banned_ids': ['LS-1125-104'], 'min_gap': 0.2},
+)
+
 
 def demo_rows() -> list[dict]:
     rng = Random(261125)

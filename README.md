@@ -25,6 +25,13 @@ API 默认监听 `127.0.0.1:19346`。接口文档在 `/api/docs`，机器可读�
 3. `POST /api/runs` 提交 `dataset_id`、`label` 和可选的 `settings`。响应包含运行 ID 及最终状态。`GET /api/runs/{id}` 返回业务指标、表格或失败原因。
 4. 负责人调用 `POST /api/runs/{id}/review`，提交 `decision`（`approved` 或 `rejected`）和 `note`。批准后可通过 `GET /api/runs/{id}/export/{table_key}` 下载业务表。表名和字段从运行结果取得。
 
+## 两线共用失配权重
+
+1. `POST /api/datasets/{id}/trials` 录入首件试装记录：`line`（1 或 2）、`baseline_id`、`co_mod_ids`、`banned_ids`、`min_gap`。若该台账已有核算结果，旧结果立即失效并按全量记录自动重算，响应的 `recomputed` 给出新版本。
+2. `POST /api/datasets/{id}/assessment` 手动核算两线共用权重；`GET /api/datasets/{id}/assessment` 查看当前结果，`GET /api/datasets/{id}/assessments` 查看含失效版本的历史。结果含原权重上下限内的完整可行范围（多边形顶点与两权重各自范围），无解时给出条数最少的冲突记录。
+3. 负责人调用 `POST /api/assessments/{id}/issue` 签发，取可行范围内离原权重最近的一对。同一核算重复签发返回原结果（`created: false`），不重复签发；已失效或无解的核算返回 409。`GET /api/datasets/{id}/issuance` 查看台账当前生效的签发。
+4. 分组运行沿用开算时已签发的权重，运行结果的 `weights` 字段记录权重来源（`issued` 或 `parameter`）；未签发时按运行参数 `category_weight` 同时作为两个权重。
+
 ## 代码与配置
 
 - `backend/src/domain` 实现数据规范、模拟样本和业务算法。
